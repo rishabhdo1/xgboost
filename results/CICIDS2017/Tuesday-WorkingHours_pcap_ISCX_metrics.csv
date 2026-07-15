@@ -1,0 +1,4 @@
+Attack,Precision,Recall,F1 Score,Support,Dataset,Filename,Accuracy,Training Time,Prediction Time
+BENIGN,1.0,1.0,1.0,82538,CICIDS,Tuesday-WorkingHours_pcap_ISCX,1.0,4.310531399998581,0.04224310000427067
+FTP-Patator,1.0,1.0,1.0,1187,CICIDS,Tuesday-WorkingHours_pcap_ISCX,1.0,4.310531399998581,0.04224310000427067
+SSH-Patator,1.0,1.0,1.0,644,CICIDS,Tuesday-WorkingHours_pcap_ISCX,1.0,4.310531399998581,0.04224310000427067

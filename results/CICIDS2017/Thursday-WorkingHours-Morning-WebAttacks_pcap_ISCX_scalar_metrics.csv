@@ -1,0 +1,2 @@
+Dataset,accuracy,precision,recall,f1_score,balanced_accuracy,macro_f1,weighted_f1,prediction_time,roc_auc,training_time
+Thursday-WorkingHours-Morning-WebAttacks_pcap_ISCX,0.9954047474132685,0.9949433957340196,0.9954047474132685,0.9950815838668717,0.6467258659188867,0.6887977530338389,0.9950815838668717,0.038597900012973696,,3.3267054999887478

@@ -1,0 +1,2 @@
+Attack,Precision,Recall,F1 Score,Support,Dataset,Filename,Accuracy,Training Time,Prediction Time
+BENIGN,1.0,1.0,1.0,100597,CICIDS,Monday-WorkingHours_pcap_ISCX,1.0,1.8195034000091255,0.01347669999813661

@@ -1,0 +1,2 @@
+Dataset,accuracy,precision,recall,f1_score,balanced_accuracy,macro_f1,weighted_f1,prediction_time,roc_auc,training_time
+Tuesday-WorkingHours_pcap_ISCX,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.04224310000427067,,4.310531399998581
