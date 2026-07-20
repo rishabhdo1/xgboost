@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>XGBoost IDS Performance Dashboard</title>
+    <style>
+        :root {
+            --bg: #07111f;
+            --panel: rgba(13, 24, 41, 0.8);
+            --panel-strong: rgba(18, 32, 53, 0.95);
+            --border: rgba(255, 255, 255, 0.1);
+            --text: #f8fafc;
+            --muted: #8da0bc;
+            --accent: #5eead4;
+            --accent-2: #8b5cf6;
+            --good: #34d399;
+            --warn: #f59e0b;
+            --danger: #fb7185;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(circle at top left, rgba(94, 234, 212, 0.16), transparent 22%),
+                radial-gradient(circle at top right, rgba(139, 92, 246, 0.2), transparent 30%),
+                var(--bg);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .app {
+            width: min(100%, 1600px);
+            min-height: calc(100vh - 48px);
+            margin: 0 auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .hero {
+            display: grid;
+            grid-template-columns: 1.3fr 0.7fr;
+            gap: 20px;
+            align-items: center;
+            background: linear-gradient(135deg, rgba(17, 31, 49, 0.95), rgba(12, 21, 35, 0.95));
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 28px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+            min-height: min(40vh, 420px);
+        }
+
+        .hero h1 {
+            font-size: 2rem;
+            margin: 0 0 10px;
+            letter-spacing: -0.02em;
+        }
+
+        .hero p {
+            color: var(--muted);
+            font-size: 1rem;
+            line-height: 1.7;
+            margin: 0;
+        }
+
+        .hero .pill-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .pill {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 999px;
+            font-size: 0.9rem;
+        }
+
+        .hero-card {
+            border-radius: 20px;
+            padding: 18px;
+            background: linear-gradient(135deg, rgba(94, 234, 212, 0.16), rgba(139, 92, 246, 0.16));
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+
+        .action-btn {
+            border: none;
+            border-radius: 999px;
+            padding: 10px 14px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #05111d;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.7;
+            cursor: wait;
+        }
+
+        .sim-status {
+            font-size: 0.9rem;
+            color: var(--muted);
+        }
+
+        .hero-visual {
+            position: relative;
+            min-height: 220px;
+            border-radius: 20px;
+            overflow: hidden;
+            background: linear-gradient(135deg, rgba(7, 17, 31, 0.95), rgba(8, 24, 40, 0.9));
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 16px;
+        }
+
+        .hero-visual::before,
+        .hero-visual::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .hero-visual::before {
+            background-image: linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+            background-size: 24px 24px;
+            opacity: 0.25;
+            animation: drift 10s linear infinite;
+        }
+
+        .hero-visual::after {
+            background: radial-gradient(circle at 20% 20%, rgba(94, 234, 212, 0.25), transparent 30%), radial-gradient(circle at 80% 30%, rgba(139, 92, 246, 0.28), transparent 33%);
+        }
+
+        .hero-visual.simulating::before {
+            animation-duration: 2s;
+        }
+
+        .hero-visual.simulating .signal {
+            animation-duration: 0.7s;
+            opacity: 1;
+        }
+
+        .hero-visual.simulating .node.alert {
+            transform: scale(1.3);
+            box-shadow: 0 0 20px var(--danger);
+        }
+
+        .hero-visual.simulating .node.safe {
+            transform: scale(0.95);
+        }
+
+        .threat-wave {
+            position: absolute;
+            border: 1px solid rgba(251, 113, 133, 0.45);
+            border-radius: 50%;
+            animation: ring 2.4s ease-out infinite;
+        }
+
+        .threat-label {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            padding: 8px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            background: rgba(251, 113, 133, 0.18);
+            color: #ffd3dc;
+            border: 1px solid rgba(251, 113, 133, 0.3);
+            animation: glow 1.6s ease-in-out infinite;
+        }
+
+        .detection-pill {
+            position: absolute;
+            left: 14px;
+            bottom: 14px;
+            padding: 8px 10px;
+            border-radius: 999px;
+            background: rgba(52, 211, 153, 0.18);
+            color: #dcfce7;
+            border: 1px solid rgba(52, 211, 153, 0.3);
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+
+        .signal {
+            position: absolute;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--accent), transparent);
+            border-radius: 999px;
+            opacity: 0.9;
+            animation: pulseLine 2.4s ease-in-out infinite;
+        }
+
+        .signal.red {
+            background: linear-gradient(90deg, transparent, var(--danger), transparent);
+            animation-duration: 1.8s;
+        }
+
+        .signal.purple {
+            background: linear-gradient(90deg, transparent, var(--accent-2), transparent);
+            animation-duration: 2.8s;
+        }
+
+        .node {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            animation: bob 2.2s ease-in-out infinite;
+        }
+
+        .node.alert {
+            background: var(--danger);
+            box-shadow: 0 0 12px var(--danger);
+        }
+
+        .node.safe {
+            background: var(--good);
+            box-shadow: 0 0 10px var(--good);
+        }
+
+        @keyframes drift {
+            from {
+                transform: translateY(0);
+            }
+
+            to {
+                transform: translateY(24px);
+            }
+        }
+
+        @keyframes pulseLine {
+            0% {
+                transform: translateX(-120%);
+                opacity: 0;
+            }
+
+            40% {
+                opacity: 1;
+            }
+
+            100% {
+                transform: translateX(120%);
+                opacity: 0;
+            }
+        }
+
+        @keyframes bob {
+
+            0%,
+            100% {
+                transform: scale(0.9);
+            }
+
+            50% {
+                transform: scale(1.2);
+            }
+        }
+
+        @keyframes ring {
+            0% {
+                transform: scale(0.6);
+                opacity: 0.8;
+            }
+
+            100% {
+                transform: scale(1.5);
+                opacity: 0;
+            }
+        }
+
+        @keyframes glow {
+
+            0%,
+            100% {
+                transform: translateY(0);
+                box-shadow: 0 0 0 rgba(251, 113, 133, 0);
+            }
+
+            50% {
+                transform: translateY(-1px);
+                box-shadow: 0 0 10px rgba(251, 113, 133, 0.3);
+            }
+        }
+
+        .hero-card .stat {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .hero-card .stat:last-child {
+            border-bottom: none;
+        }
+
+        .grid {
+            display: grid;
+            gap: 20px;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            padding: 20px;
+            backdrop-filter: blur(18px);
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        .panel-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+        }
+
+        .panel-subtitle {
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+
+        .dataset-switcher {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .chip {
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 8px 12px;
+            background: transparent;
+            color: var(--text);
+            cursor: pointer;
+            transition: all 180ms ease;
+        }
+
+        .chip.active {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #05111d;
+            font-weight: 700;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-top: 12px;
+        }
+
+        .metric-card {
+            padding: 16px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .metric-label {
+            color: var(--muted);
+            font-size: 0.9rem;
+        }
+
+        .metric-value {
+            font-size: 1.42rem;
+            font-weight: 800;
+            margin-top: 8px;
+        }
+
+        .metric-trend {
+            font-size: 0.82rem;
+            color: var(--accent);
+            margin-top: 6px;
+        }
+
+        .comparison {
+            display: grid;
+            grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+            gap: 20px;
+            min-height: 0;
+        }
+
+        .bars {
+            display: grid;
+            gap: 10px;
+            margin-top: 8px;
+        }
+
+        .bar-row {
+            display: grid;
+            grid-template-columns: 100px 1fr 52px;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .bar-track {
+            height: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        }
+
+        .bar-value {
+            text-align: right;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            padding: 12px 10px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            font-size: 0.93rem;
+        }
+
+        th {
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        tr:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .search-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .search-row input {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+        }
+
+        .btn {
+            border: none;
+            border-radius: 999px;
+            padding: 10px 14px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #05111d;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .report-box {
+            padding: 16px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--muted);
+            line-height: 1.7;
+            flex: 1;
+            min-height: 220px;
+            overflow: auto;
+        }
+
+        .attack-row {
+            cursor: pointer;
+        }
+
+        .attack-row.active {
+            background: rgba(94, 234, 212, 0.12);
+        }
+
+        .insight-panel {
+            margin-top: 14px;
+            padding: 16px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .insight-grid {
+            display: grid;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .insight-card {
+            padding: 12px;
+            border-radius: 14px;
+            background: rgba(7, 17, 31, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .insight-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .dataset-pill {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 999px;
+            background: rgba(94, 234, 212, 0.12);
+            color: var(--accent);
+            font-size: 0.78rem;
+            margin-top: 6px;
+        }
+
+        .insight-text {
+            color: var(--muted);
+            font-size: 0.92rem;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 1024px) {
+
+            .hero,
+            .comparison {
+                grid-template-columns: 1fr;
+            }
+
+            .metrics-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 640px) {
+            .app {
+                padding: 16px;
+            }
+
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .hero {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <section class="hero">
+            <div>
+                <h1>XGBoost IDS Performance Dashboard</h1>
+                <p>Explore intrusion-detection benchmark results for NSL-KDD, UNSW-NB15, and CICIDS2017 in one elegant
+                    view. This UI summarizes overall performance, highlights attack-level behavior, and surfaces the
+                    research notes generated from the project outputs.</p>
+                <div class="pill-row">
+                    <span class="pill">Accuracy-first insights</span>
+                    <span class="pill">Attack-level breakdown</span>
+                    <span class="pill">Research-ready summary</span>
+                </div>
+            </div>
+            <div class="hero-card">
+                <div class="hero-visual" aria-hidden="true" id="heroVisual">
+                    <div class="threat-label" id="threatLabel">ACTIVE THREAT</div>
+                    <div class="threat-wave"
+                        style="top: 22%; left: 16%; width: 64px; height: 64px; animation-delay: 0s;"></div>
+                    <div class="threat-wave"
+                        style="top: 30%; left: 24%; width: 96px; height: 96px; animation-delay: 0.45s;"></div>
+                    <div class="signal" style="top: 24%; left: 6%; width: 70%;"></div>
+                    <div class="signal red" style="top: 46%; left: 8%; width: 64%;"></div>
+                    <div class="signal purple" style="top: 68%; left: 12%; width: 60%;"></div>
+                    <div class="node" style="top: 22%; left: 16%;"></div>
+                    <div class="node alert" style="top: 44%; left: 58%;"></div>
+                    <div class="node safe" style="top: 70%; left: 76%;"></div>
+                    <div class="detection-pill" id="detectionPill">XGBoost detected the anomaly</div>
+                </div>
+                <div class="hero-actions">
+                    <button class="action-btn" id="simulateBtn">Launch live detection</button>
+                    <div class="sim-status" id="simulationStatus">Click to simulate an attack and watch the model react.
+                    </div>
+                </div>
+                <div class="stat" style="margin-top: 12px;"><span>Best overall dataset</span><strong
+                        id="bestDataset">CICIDS</strong></div>
+                <div class="stat"><span>Highest accuracy</span><strong id="bestAccuracy">0.999</strong></div>
+                <div class="stat"><span>Fastest training time</span><strong id="fastestDataset">CICIDS</strong></div>
+            </div>
+        </section>
+
+        <div class="grid">
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-title">Dataset overview</div>
+                        <div class="panel-subtitle">Click a dataset to focus the story.</div>
+                    </div>
+                    <div class="dataset-switcher" id="datasetSwitcher"></div>
+                </div>
+                <div class="metrics-grid" id="metricCards"></div>
+            </section>
+
+            <section class="comparison">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">Overall comparison</div>
+                            <div class="panel-subtitle">Relative performance across the benchmark suites.</div>
+                        </div>
+                    </div>
+                    <div class="bars" id="bars"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">Attack-level view</div>
+                            <div class="panel-subtitle">Inspect detailed class and attack behavior.</div>
+                        </div>
+                        <button class="btn" id="copySummaryBtn">Copy summary</button>
+                    </div>
+                    <div class="search-row">
+                        <input id="searchInput" placeholder="Search attack or class" />
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Attack</th>
+                                    <th>Precision</th>
+                                    <th>Recall</th>
+                                    <th>F1</th>
+                                    <th>Support</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attackRows"></tbody>
+                        </table>
+                    </div>
+                    <div class="insight-panel">
+                        <div class="panel-title">Attack explorer</div>
+                        <div class="panel-subtitle">Click a row to see which datasets contributed and how XGBoost
+                            behaved for that class.</div>
+                        <div id="attackInsight"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-title">Research summary</div>
+                        <div class="panel-subtitle">A concise narrative derived from the generated reports.</div>
+                    </div>
+                </div>
+                <div class="report-box" id="reportBox"></div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        const overallData = [];
+        const attackData = {};
+        const attackInsights = [];
+        let reportText = '';
+
+        const datasetSwitcher = document.getElementById('datasetSwitcher');
+        const metricCards = document.getElementById('metricCards');
+        const bars = document.getElementById('bars');
+        const attackRows = document.getElementById('attackRows');
+        const reportBox = document.getElementById('reportBox');
+        const searchInput = document.getElementById('searchInput');
+        const copySummaryBtn = document.getElementById('copySummaryBtn');
+        const attackInsight = document.getElementById('attackInsight');
+        const bestDataset = document.getElementById('bestDataset');
+        const bestAccuracy = document.getElementById('bestAccuracy');
+        const fastestDataset = document.getElementById('fastestDataset');
+        const simulateBtn = document.getElementById('simulateBtn');
+        const simulationStatus = document.getElementById('simulationStatus');
+        const heroVisual = document.getElementById('heroVisual');
+        const threatLabel = document.getElementById('threatLabel');
+        const detectionPill = document.getElementById('detectionPill');
+
+        let selectedDataset = 'CICIDS';
+        let searchTerm = '';
+        let selectedAttack = '';
+
+        function formatPercent(value) {
+            return `${(value * 100).toFixed(2)}%`;
+        }
+
+        function getSafeRows() {
+            return overallData.length ? overallData : [{ dataset: 'No data', accuracy: 0, precision: 0, recall: 0, f1: 0, trainingTime: 0, predictionTime: 0 }];
+        }
+
+        function updateHero() {
+            const safeRows = getSafeRows();
+            const best = [...safeRows].sort((a, b) => b.accuracy - a.accuracy)[0];
+            const fastest = [...safeRows].sort((a, b) => a.trainingTime - b.trainingTime)[0];
+            bestDataset.textContent = best?.dataset || 'No data';
+            bestAccuracy.textContent = best ? formatPercent(best.accuracy) : '0.00%';
+            fastestDataset.textContent = fastest?.dataset || 'No data';
+        }
+
+        function renderSwitchers() {
+            datasetSwitcher.innerHTML = '';
+            const rows = getSafeRows();
+            rows.forEach((item) => {
+                const button = document.createElement('button');
+                button.className = `chip ${item.dataset === selectedDataset ? 'active' : ''}`;
+                button.textContent = item.dataset;
+                button.addEventListener('click', () => {
+                    selectedDataset = item.dataset;
+                    render();
+                });
+                datasetSwitcher.appendChild(button);
+            });
+        }
+
+        function renderMetrics() {
+            const item = overallData.find((entry) => entry.dataset === selectedDataset) || getSafeRows()[0];
+            if (!item) {
+                metricCards.innerHTML = '<div class="metric-card"><div class="metric-label">Status</div><div class="metric-value">No data</div></div>';
+                return;
+            }
+            const cards = [
+                { label: 'Accuracy', value: formatPercent(item.accuracy || 0), trend: 'Top performer' },
+                { label: 'Precision', value: formatPercent(item.precision || 0), trend: 'Stable' },
+                { label: 'Recall', value: formatPercent(item.recall || 0), trend: 'Detection strength' },
+                { label: 'F1', value: formatPercent(item.f1 || 0), trend: 'Balanced' }
+            ];
+            metricCards.innerHTML = cards.map((card) => `
+          <div class="metric-card">
+            <div class="metric-label">${card.label}</div>
+            <div class="metric-value">${card.value}</div>
+            <div class="metric-trend">${card.trend}</div>
+          </div>
+        `).join('');
+        }
+
+        function renderBars() {
+            const rows = getSafeRows();
+            bars.innerHTML = rows.map((item) => {
+                const value = (item.accuracy || 0) * 100;
+                const active = item.dataset === selectedDataset;
+                return `
+            <div class="bar-row">
+              <strong>${item.dataset}</strong>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${Math.max(8, value)}%; opacity:${active ? 1 : 0.7};"></div>
+              </div>
+              <span class="bar-value">${value.toFixed(1)}%</span>
+            </div>
+          `;
+            }).join('');
+        }
+
+        function renderAttackRows() {
+            const rows = (attackData[selectedDataset] || []).filter((row) => {
+                const query = searchTerm.trim().toLowerCase();
+                if (!query) return true;
+                return row.attack.toLowerCase().includes(query);
+            });
+
+            if (!rows.length) {
+                attackRows.innerHTML = '<tr><td colspan="5">No attack rows available yet.</td></tr>';
+                return;
+            }
+
+            if (!selectedAttack || !rows.some((row) => row.attack === selectedAttack)) {
+                selectedAttack = rows[0].attack;
+            }
+
+            attackRows.innerHTML = rows.map((row) => `
+          <tr class="attack-row ${row.attack === selectedAttack ? 'active' : ''}" data-attack="${row.attack}">
+            <td>${row.attack}</td>
+            <td>${((row.precision || 0) * 100).toFixed(1)}%</td>
+            <td>${((row.recall || 0) * 100).toFixed(1)}%</td>
+            <td>${((row.f1 || 0) * 100).toFixed(1)}%</td>
+            <td>${(row.support || 0).toLocaleString()}</td>
+          </tr>
+        `).join('');
+
+            attackRows.querySelectorAll('.attack-row').forEach((row) => {
+                row.addEventListener('click', () => {
+                    selectedAttack = row.getAttribute('data-attack');
+                    renderInsight();
+                    renderAttackRows();
+                });
+            });
+        }
+
+        function renderInsight() {
+            const insight = attackInsights.find((item) => item.attack === selectedAttack);
+            if (!insight) {
+                attackInsight.innerHTML = '<div class="insight-text">Select an attack to inspect its cross-dataset behavior.</div>';
+                return;
+            }
+
+            const cards = insight.datasets.map((entry) => `
+          <div class="insight-card">
+            <div class="insight-header">
+              <strong>${entry.dataset}</strong>
+              <span class="dataset-pill">F1 ${(entry.f1 || 0) * 100}%</span>
+            </div>
+            <div class="insight-text">
+              Precision ${(entry.precision || 0) * 100}% • Recall ${(entry.recall || 0) * 100}% • Support ${(entry.support || 0).toLocaleString()}
+            </div>
+          </div>
+        `).join('');
+
+            attackInsight.innerHTML = `
+          <div class="insight-text" style="margin-bottom: 10px;"><strong>${insight.attack}</strong> was most strongly recognized by <strong>${insight.bestDataset}</strong> with an F1 of ${(insight.bestF1 || 0) * 100}%. ${insight.interpretation}</div>
+          <div class="insight-grid">${cards}</div>
+        `;
+        }
+
+        function renderReport() {
+            reportBox.textContent = reportText;
+        }
+
+        function runDetectionSimulation() {
+            const rows = attackData[selectedDataset] || [];
+            const attackName = selectedAttack || rows[0]?.attack || 'Unknown attack';
+            selectedAttack = attackName;
+            renderAttackRows();
+            renderInsight();
+
+            heroVisual.classList.add('simulating');
+            simulateBtn.disabled = true;
+            threatLabel.textContent = 'ATTACK INBOUND';
+            detectionPill.textContent = 'Interpreting traffic flow...';
+            simulationStatus.textContent = `Simulating ${attackName} traffic on the network.`;
+
+            setTimeout(() => {
+                threatLabel.textContent = 'THREAT DETECTED';
+                detectionPill.textContent = `XGBoost flagged ${attackName}`;
+                simulationStatus.textContent = 'Anomaly pattern recognized and isolated.';
+            }, 1200);
+
+            setTimeout(() => {
+                threatLabel.textContent = 'CLASSIFIED';
+                detectionPill.textContent = `${attackName} was classified successfully`;
+                simulationStatus.textContent = 'Detection complete — the model is now confident in the response.';
+            }, 2400);
+
+            setTimeout(() => {
+                heroVisual.classList.remove('simulating');
+                simulateBtn.disabled = false;
+                threatLabel.textContent = 'ACTIVE THREAT';
+                detectionPill.textContent = 'XGBoost detected the anomaly';
+                simulationStatus.textContent = 'Ready for the next live detection run.';
+            }, 3600);
+        }
+
+        async function loadData() {
+            try {
+                const response = await fetch('/api/data');
+                const payload = await response.json();
+                overallData.splice(0, overallData.length, ...payload.overallData || []);
+                Object.keys(attackData).forEach((key) => delete attackData[key]);
+                Object.assign(attackData, payload.attackData || {});
+                attackInsights.splice(0, attackInsights.length, ...(payload.attackInsights || []));
+                reportText = payload.reportText || '';
+                if (overallData.length && !overallData.some((item) => item.dataset === selectedDataset)) {
+                    selectedDataset = overallData[0].dataset;
+                }
+                render();
+            } catch (error) {
+                reportBox.textContent = 'Unable to load project data yet.';
+                render();
+            }
+        }
+
+        function render() {
+            updateHero();
+            renderSwitchers();
+            renderMetrics();
+            renderBars();
+            renderAttackRows();
+            renderInsight();
+            renderReport();
+        }
+
+        searchInput.addEventListener('input', (event) => {
+            searchTerm = event.target.value;
+            renderAttackRows();
+        });
+
+        copySummaryBtn.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(reportText);
+                copySummaryBtn.textContent = 'Copied';
+                setTimeout(() => { copySummaryBtn.textContent = 'Copy summary'; }, 1400);
+            } catch (error) {
+                copySummaryBtn.textContent = 'Copy failed';
+            }
+        });
+
+        simulateBtn.addEventListener('click', runDetectionSimulation);
+
+        updateHero();
+        render();
+        loadData();
+    </script>
+</body>
+
+</html>
